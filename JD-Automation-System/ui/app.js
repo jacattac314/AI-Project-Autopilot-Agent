@@ -43,6 +43,22 @@ function showToast(type, title, message, duration = 5000) {
 }
 
 // ============ API Functions ============
+async function scaffoldProject(title, stack, spec) {
+    const response = await fetch(`${API_BASE_URL}/api/scaffold-project`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            gemini_key: settings.geminiKey,
+            project_title: title,
+            technical_stack: stack,
+            specification: spec
+        })
+    });
+    return await response.json();
+}
+
 async function createGitHubRepo(name, description, isPrivate) {
     const response = await fetch(`${API_BASE_URL}/api/create-repo`, {
         method: 'POST',
@@ -787,9 +803,34 @@ async function executePipeline() {
         }
         updateProgress(80);
 
-        // Step 5: AI Implementation (Placeholder for now)
-        await simulateStep('step-implement', 'AI implementing project structure...', 2000);
-        updateStepStatus('step-implement', 'completed', '✓ Implementation complete');
+        // Step 5: AI Implementation (Scaffold)
+        updateStepStatus('step-implement', 'active', 'Scaffolding project structure...');
+        
+        if (apiRunning && settings.geminiKey && currentRun.specification && currentRun.repoCreated) {
+            try {
+                showToast('info', 'Scaffolding', 'Generating project files w/ Gemini...');
+                const scaffoldResult = await scaffoldProject(
+                    project.title, 
+                    project.technical_stack, 
+                    currentRun.specification
+                );
+
+                if (scaffoldResult.success && scaffoldResult.files) {
+                     // Push files
+                     await pushFilesToRepo(currentRun.repoFullName, scaffoldResult.files);
+                     updateStepStatus('step-implement', 'completed', `✓ Scaffolding pushed (${Object.keys(scaffoldResult.files).length} files)`);
+                } else {
+                     throw new Error(scaffoldResult.message || "Scaffold generation failed");
+                }
+            } catch (impError) {
+                console.error("Scaffold error:", impError);
+                updateStepStatus('step-implement', 'completed', '⚠ Scaffolding skipped (Error)');
+                showToast('error', 'Scaffold Failed', impError.message);
+            }
+        } else {
+             await simulateStep('step-implement', 'AI implementing project structure (Simulated)...', 2000);
+             updateStepStatus('step-implement', 'completed', '✓ Implementation simulated');
+        }
         updateProgress(90);
 
         // Step 6: Publish

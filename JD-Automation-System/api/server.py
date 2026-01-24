@@ -127,7 +127,20 @@ class AnalyzeJDResponse(BaseModel):
                     {"title": "Project1", "description": "Desc", "technical_stack": "Tech"}
                 ]
             }
+
         }
+
+class ScaffoldProjectRequest(BaseModel):
+    gemini_key: str
+    project_title: str
+    technical_stack: str
+    specification: str  # The generated DESIGN.md to base the scaffold on
+
+class ScaffoldProjectResponse(BaseModel):
+    success: bool
+    files: Optional[dict] = None  # path -> content
+    message: Optional[str] = None
+
 
 
 # ============ Endpoints ============
@@ -384,6 +397,57 @@ async def analyze_job_description(request: AnalyzeJDRequest):
         experience_level=experience_level,
         suggested_projects=suggested_projects
     )
+
+
+
+@app.post("/api/scaffold-project", response_model=ScaffoldProjectResponse)
+async def scaffold_project_endpoint(request: ScaffoldProjectRequest):
+    """Generate starter files for the project."""
+    if not GEMINI_AVAILABLE:
+        return ScaffoldProjectResponse(
+            success=False, 
+            message="Gemini library not available."
+        )
+
+    try:
+        genai.configure(api_key=request.gemini_key)
+        model = genai.GenerativeModel('gemini-2.0-flash')
+        
+        prompt = f"""You are a senior DevOps engineer. Generate the initial file structure for this project.
+
+Project: {request.project_title}
+Stack: {request.technical_stack}
+
+Specification Summary:
+{request.specification[:2000]}
+
+Return a JSON object where keys are file paths (e.g., "README.md", "src/main.py", "requirements.txt") and values are the file contents.
+Create ONLY these 5 essential files:
+1. README.md (Comprehensive, using the spec)
+2. A dependency file (requirements.txt or package.json)
+3. A main entry point file (app.py, index.js, or similar)
+4. A configuration example (.env.example)
+5. A .gitignore file
+
+Make the code functional but minimal (Hello World / Skeleton level).
+Return ONLY the JSON. No markdown blocks.
+"""
+        
+        response = model.generate_content(prompt)
+        text = response.text.strip()
+        if text.startswith('```json'):
+            text = text.replace('```json', '').replace('```', '')
+        if text.startswith('```'): # Handle plain markdown block
+            text = text.replace('```', '')
+            
+        import json
+        files = json.loads(text)
+        
+        return ScaffoldProjectResponse(success=True, files=files)
+
+    except Exception as e:
+        print(f"Scaffold failed: {e}")
+        return ScaffoldProjectResponse(success=False, message=str(e))
 
 
 # ============ Helper Functions ============
