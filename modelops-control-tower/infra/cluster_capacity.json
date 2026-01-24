@@ -1,0 +1,79 @@
+{
+    "cluster_name": "research-gpu-cluster-us-central",
+    "last_updated": "2026-01-21T13:45:00Z",
+    "capacity": {
+        "total_gpus": 2048,
+        "gpu_type": "H100",
+        "allocated_gpus": 1820,
+        "available_gpus": 228,
+        "utilization_pct": 88.9,
+        "reserved_gpus": 256
+    },
+    "queue": {
+        "queued_jobs": 3,
+        "avg_wait_time_hours": 47.2,
+        "longest_wait_hours": 72.5,
+        "queue_depth_gpu_hours": 15360
+    },
+    "cost": {
+        "hourly_rate_per_gpu": 4.25,
+        "daily_cost_usd": 208896,
+        "monthly_burn_rate_usd": 6266880,
+        "budget_remaining_usd": 2100000,
+        "budget_exhaustion_date": "2026-02-01"
+    },
+    "forecasts": {
+        "next_7_days": {
+            "expected_completions": 2,
+            "expected_starts": 4,
+            "projected_utilization_pct": 95.2,
+            "risk_level": "high"
+        },
+        "next_30_days": {
+            "expected_completions": 8,
+            "expected_starts": 12,
+            "projected_utilization_pct": 92.1,
+            "risk_level": "medium"
+        }
+    },
+    "alerts": [
+        {
+            "type": "capacity_warning",
+            "severity": "high",
+            "message": "Cluster utilization above 85% for 72 hours",
+            "created_at": "2026-01-19T08:00:00Z"
+        },
+        {
+            "type": "budget_warning",
+            "severity": "critical",
+            "message": "Budget exhaustion projected in 11 days at current burn rate",
+            "created_at": "2026-01-21T06:00:00Z"
+        }
+    ],
+    "allocation_by_team": [
+        {
+            "team": "research-llm-team",
+            "allocated_gpus": 768,
+            "utilization_pct": 94.3,
+            "cost_usd_daily": 78336
+        },
+        {
+            "team": "code-modeling",
+            "allocated_gpus": 192,
+            "utilization_pct": 87.5,
+            "cost_usd_daily": 19584
+        },
+        {
+            "team": "reasoning-team",
+            "allocated_gpus": 64,
+            "utilization_pct": 100.0,
+            "cost_usd_daily": 6528
+        },
+        {
+            "team": "safety-team",
+            "allocated_gpus": 32,
+            "utilization_pct": 0.0,
+            "cost_usd_daily": 0
+        }
+    ]
+}

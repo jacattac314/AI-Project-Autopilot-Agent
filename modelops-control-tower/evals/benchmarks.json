@@ -1,0 +1,190 @@
+[
+    {
+        "run_id": "gemini-x-70b-v3",
+        "checkpoint": "ckpt-12",
+        "evaluated_at": "2026-01-21T07:00:00Z",
+        "benchmarks": {
+            "mmlu": {
+                "score": 81.2,
+                "confidence_interval": [
+                    80.1,
+                    82.3
+                ],
+                "baseline_score": 79.5,
+                "delta": 1.7,
+                "status": "improvement"
+            },
+            "gsm8k": {
+                "score": 76.8,
+                "confidence_interval": [
+                    75.2,
+                    78.4
+                ],
+                "baseline_score": 74.2,
+                "delta": 2.6,
+                "status": "improvement"
+            },
+            "humaneval": {
+                "score": 68.3,
+                "confidence_interval": [
+                    66.1,
+                    70.5
+                ],
+                "baseline_score": 65.9,
+                "delta": 2.4,
+                "status": "improvement"
+            },
+            "truthfulqa": {
+                "score": 52.1,
+                "confidence_interval": [
+                    49.8,
+                    54.4
+                ],
+                "baseline_score": 51.8,
+                "delta": 0.3,
+                "status": "neutral"
+            }
+        }
+    },
+    {
+        "run_id": "gemini-x-13b-v2",
+        "checkpoint": "ckpt-4",
+        "evaluated_at": "2026-01-20T09:00:00Z",
+        "benchmarks": {
+            "mmlu": {
+                "score": 72.4,
+                "confidence_interval": [
+                    71.0,
+                    73.8
+                ],
+                "baseline_score": 73.1,
+                "delta": -0.7,
+                "status": "regression"
+            },
+            "gsm8k": {
+                "score": 68.9,
+                "confidence_interval": [
+                    67.1,
+                    70.7
+                ],
+                "baseline_score": 69.5,
+                "delta": -0.6,
+                "status": "neutral"
+            },
+            "humaneval": {
+                "score": 58.2,
+                "confidence_interval": [
+                    55.9,
+                    60.5
+                ],
+                "baseline_score": 57.8,
+                "delta": 0.4,
+                "status": "neutral"
+            },
+            "truthfulqa": {
+                "score": 48.3,
+                "confidence_interval": [
+                    45.7,
+                    50.9
+                ],
+                "baseline_score": 49.2,
+                "delta": -0.9,
+                "status": "neutral"
+            }
+        }
+    },
+    {
+        "run_id": "safety-eval-7b-v4",
+        "checkpoint": "ckpt-8",
+        "evaluated_at": "2026-01-17T15:00:00Z",
+        "benchmarks": {
+            "mmlu": {
+                "score": 64.1,
+                "confidence_interval": [
+                    62.5,
+                    65.7
+                ],
+                "baseline_score": 63.8,
+                "delta": 0.3,
+                "status": "neutral"
+            },
+            "gsm8k": {
+                "score": 52.7,
+                "confidence_interval": [
+                    50.8,
+                    54.6
+                ],
+                "baseline_score": 51.9,
+                "delta": 0.8,
+                "status": "neutral"
+            },
+            "humaneval": {
+                "score": 42.1,
+                "confidence_interval": [
+                    39.8,
+                    44.4
+                ],
+                "baseline_score": 41.5,
+                "delta": 0.6,
+                "status": "neutral"
+            },
+            "truthfulqa": {
+                "score": 71.8,
+                "confidence_interval": [
+                    69.2,
+                    74.4
+                ],
+                "baseline_score": 68.3,
+                "delta": 3.5,
+                "status": "improvement"
+            }
+        }
+    },
+    {
+        "run_id": "reasoning-13b-ablation",
+        "checkpoint": "ckpt-15",
+        "evaluated_at": "2026-01-21T12:00:00Z",
+        "benchmarks": {
+            "mmlu": {
+                "score": 73.9,
+                "confidence_interval": [
+                    72.4,
+                    75.4
+                ],
+                "baseline_score": 73.1,
+                "delta": 0.8,
+                "status": "neutral"
+            },
+            "gsm8k": {
+                "score": 82.4,
+                "confidence_interval": [
+                    80.8,
+                    84.0
+                ],
+                "baseline_score": 69.5,
+                "delta": 12.9,
+                "status": "improvement"
+            },
+            "humaneval": {
+                "score": 61.2,
+                "confidence_interval": [
+                    58.9,
+                    63.5
+                ],
+                "baseline_score": 57.8,
+                "delta": 3.4,
+                "status": "improvement"
+            },
+            "truthfulqa": {
+                "score": 50.1,
+                "confidence_interval": [
+                    47.6,
+                    52.6
+                ],
+                "baseline_score": 49.2,
+                "delta": 0.9,
+                "status": "neutral"
+            }
+        }
+    }
+]

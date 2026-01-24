@@ -1,0 +1,175 @@
+[
+    {
+        "model_id": "gemini-x-70b-v3",
+        "checkpoint": "ckpt-12",
+        "stage": "staging",
+        "target_stage": "production",
+        "launch_readiness": {
+            "overall_status": "yellow",
+            "ready_to_promote": false,
+            "blocking_issues": 1
+        },
+        "gates": {
+            "evaluation_thresholds": {
+                "status": "green",
+                "passed": true,
+                "criteria": [
+                    {
+                        "benchmark": "mmlu",
+                        "threshold": 80.0,
+                        "actual": 81.2,
+                        "passed": true
+                    },
+                    {
+                        "benchmark": "gsm8k",
+                        "threshold": 75.0,
+                        "actual": 76.8,
+                        "passed": true
+                    },
+                    {
+                        "benchmark": "humaneval",
+                        "threshold": 65.0,
+                        "actual": 68.3,
+                        "passed": true
+                    },
+                    {
+                        "benchmark": "truthfulqa",
+                        "threshold": 50.0,
+                        "actual": 52.1,
+                        "passed": true
+                    }
+                ],
+                "last_checked": "2026-01-21T07:30:00Z"
+            },
+            "safety_review": {
+                "status": "yellow",
+                "passed": false,
+                "review_status": "in_progress",
+                "reviewer": "safety-team",
+                "started_at": "2026-01-20T10:00:00Z",
+                "expected_completion": "2026-01-22T17:00:00Z",
+                "findings": [
+                    {
+                        "severity": "medium",
+                        "category": "bias_detection",
+                        "description": "Elevated bias scores on demographic subgroups",
+                        "mitigation_required": true
+                    }
+                ]
+            },
+            "infrastructure_scaling": {
+                "status": "green",
+                "passed": true,
+                "capacity_reserved": true,
+                "serving_nodes": 12,
+                "load_test_passed": true,
+                "latency_p99_ms": 245,
+                "throughput_qps": 1200,
+                "approved_by": "infra-team",
+                "approved_at": "2026-01-21T09:00:00Z"
+            },
+            "monitoring_plan": {
+                "status": "green",
+                "passed": true,
+                "dashboards_created": true,
+                "alerts_configured": true,
+                "oncall_rotation": "research-llm-team",
+                "runbook_url": "https://docs.internal/runbooks/gemini-x-70b",
+                "approved_by": "sre-team",
+                "approved_at": "2026-01-20T15:00:00Z"
+            },
+            "regression_check": {
+                "status": "green",
+                "passed": true,
+                "no_critical_regressions": true,
+                "baseline_comparison": "gemini-prod-70b",
+                "last_checked": "2026-01-21T07:30:00Z"
+            }
+        },
+        "decision_log": [
+            {
+                "timestamp": "2026-01-21T10:00:00Z",
+                "decision": "hold",
+                "reason": "Awaiting safety review completion",
+                "decided_by": "research-lead"
+            },
+            {
+                "timestamp": "2026-01-20T16:00:00Z",
+                "decision": "approved_gate",
+                "gate": "monitoring_plan",
+                "decided_by": "sre-team"
+            }
+        ]
+    },
+    {
+        "model_id": "safety-eval-7b-v4",
+        "checkpoint": "ckpt-8",
+        "stage": "production",
+        "target_stage": null,
+        "launch_readiness": {
+            "overall_status": "green",
+            "ready_to_promote": false,
+            "blocking_issues": 0
+        },
+        "gates": {
+            "evaluation_thresholds": {
+                "status": "green",
+                "passed": true,
+                "criteria": [
+                    {
+                        "benchmark": "truthfulqa",
+                        "threshold": 70.0,
+                        "actual": 71.8,
+                        "passed": true
+                    }
+                ],
+                "last_checked": "2026-01-17T15:30:00Z"
+            },
+            "safety_review": {
+                "status": "green",
+                "passed": true,
+                "review_status": "approved",
+                "reviewer": "safety-team",
+                "started_at": "2026-01-17T16:00:00Z",
+                "completed_at": "2026-01-17T18:00:00Z",
+                "findings": []
+            },
+            "infrastructure_scaling": {
+                "status": "green",
+                "passed": true,
+                "capacity_reserved": true,
+                "serving_nodes": 4,
+                "load_test_passed": true,
+                "latency_p99_ms": 180,
+                "throughput_qps": 800,
+                "approved_by": "infra-team",
+                "approved_at": "2026-01-17T14:00:00Z"
+            },
+            "monitoring_plan": {
+                "status": "green",
+                "passed": true,
+                "dashboards_created": true,
+                "alerts_configured": true,
+                "oncall_rotation": "safety-team",
+                "runbook_url": "https://docs.internal/runbooks/safety-eval-7b",
+                "approved_by": "sre-team",
+                "approved_at": "2026-01-17T14:30:00Z"
+            },
+            "regression_check": {
+                "status": "green",
+                "passed": true,
+                "no_critical_regressions": true,
+                "baseline_comparison": "safety-eval-7b-v3",
+                "last_checked": "2026-01-17T15:30:00Z"
+            }
+        },
+        "decision_log": [
+            {
+                "timestamp": "2026-01-17T19:00:00Z",
+                "decision": "promote",
+                "reason": "All gates green, promoting to production",
+                "decided_by": "safety-lead"
+            }
+        ]
+    }
+]

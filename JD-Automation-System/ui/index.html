@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JD Automation System</title>
+
+    <!-- PWA Meta Tags -->
+    <meta name="description" content="Transform job descriptions into fully implemented GitHub projects using AI">
+    <meta name="theme-color" content="#6c5ce7">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="JD Auto">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+
+    <!-- Icons -->
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192x192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512x512.png">
+    <link rel="apple-touch-icon" href="icons/icon-192x192.png">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <!-- Onboarding Wizard Modal -->
+    <div id="onboarding-wizard" class="modal-overlay" style="display: none;">
+        <div class="wizard-card modal-card">
+            <div class="wizard-header">
+                <h2>✨ Welcome to JD Automation</h2>
+                <p>Let's get you set up in minutes.</p>
+            </div>
+
+            <div class="wizard-steps-indicator">
+                <div class="step-dot active" id="dot-1">1</div>
+                <div class="step-line"></div>
+                <div class="step-dot" id="dot-2">2</div>
+                <div class="step-line"></div>
+                <div class="step-dot" id="dot-3">3</div>
+            </div>
+
+            <div class="wizard-content" id="wizard-step-1">
+                <h3>API Configuration</h3>
+                <p class="wizard-subtitle">We need a few keys to power the AI and GitHub integration.</p>
+                <div class="form-group">
+                    <label>Gemini API Key <a href="https://makersuite.google.com/app/apikey" target="_blank"
+                            class="link-sm">Get Key ↗</a></label>
+                    <input type="password" id="wizard-gemini" placeholder="AI Studio Key">
+                </div>
+                <div class="form-group">
+                    <label>GitHub Token <a href="https://github.com/settings/tokens" target="_blank" class="link-sm">Get
+                            Token ↗</a></label>
+                    <input type="password" id="wizard-github" placeholder="ghp_...">
+                    <small>Scopes needed: repo, workflow</small>
+                </div>
+            </div>
+
+            <div class="wizard-content" id="wizard-step-2" style="display: none;">
+                <h3>User Preferences</h3>
+                <p class="wizard-subtitle">Customize how projects are created.</p>
+                <div class="form-group">
+                    <label>GitHub Username</label>
+                    <input type="text" id="wizard-username" placeholder="e.g. jacattac314">
+                </div>
+                <div class="form-group">
+                    <label>Default Visibility</label>
+                    <select id="wizard-visibility" class="form-control">
+                        <option value="private">Private (Recommended)</option>
+                        <option value="public">Public</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="wizard-content" id="wizard-step-3" style="display: none; text-align: center;">
+                <div class="success-animation">🎉</div>
+                <h3>You're All Set!</h3>
+                <p>JD Automation is ready to transform your job descriptions into code.</p>
+            </div>
+
+            <div class="wizard-footer">
+                <button class="btn btn-secondary" id="wizard-back" style="display: none;"
+                    onclick="wizardBack()">Back</button>
+                <button class="btn btn-primary" id="wizard-next" onclick="wizardNext()">Next</button>
+            </div>
+        </div>
+    </div>
+    </div>
+
+    <!-- Project Selection Modal -->
+    <div id="project-selection-modal" class="modal-overlay" style="display: none;">
+        <div class="selection-card modal-card">
+            <div class="wizard-header">
+                <h2>🎯 Choose Your Project</h2>
+                <p>Select the best project to showcase your skills.</p>
+            </div>
+
+            <div id="project-options" class="project-options-grid">
+                <!-- Options injected here -->
+            </div>
+
+            <div class="wizard-footer">
+                <button class="btn btn-secondary" onclick="cancelSelection()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="logo">
+                <div class="logo-icon">⚡</div>
+                <span>JD Automation</span>
+            </div>
+
+            <nav class="nav">
+                <a href="#" class="nav-item active" data-view="dashboard">
+                    <span class="nav-icon">📊</span>
+                    Dashboard
+                </a>
+                <a href="#" class="nav-item" data-view="new-run">
+                    <span class="nav-icon">🚀</span>
+                    New Run
+                </a>
+                <a href="#" class="nav-item" data-view="history">
+                    <span class="nav-icon">📜</span>
+                    History
+                </a>
+                <a href="#" class="nav-item" data-view="settings">
+                    <span class="nav-icon">⚙️</span>
+                    Settings
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="status-indicator">
+                    <span class="status-dot online"></span>
+                    System Ready
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Header -->
+            <header class="header">
+                <div class="header-title">
+                    <h1>Dashboard</h1>
+                    <p class="subtitle">Transform job descriptions into projects</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="showView('new-run')">
+                        <span>+</span> New Run
+                    </button>
+                </div>
+            </header>
+
+            <!-- Dashboard View -->
+            <div id="dashboard-view" class="view active">
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon">📁</div>
+                        <div class="stat-info">
+                            <span class="stat-value" id="total-runs">0</span>
+                            <span class="stat-label">Total Runs</span>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">✅</div>
+                        <div class="stat-info">
+                            <span class="stat-value" id="successful-runs">0</span>
+                            <span class="stat-label">Successful</span>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">⏱️</div>
+                        <div class="stat-info">
+                            <span class="stat-value" id="avg-time">0s</span>
+                            <span class="stat-label">Avg Time</span>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">🔧</div>
+                        <div class="stat-info">
+                            <span class="stat-value" id="skills-extracted">0</span>
+                            <span class="stat-label">Skills Extracted</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Recent Runs</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="recent-runs" class="runs-list">
+                            <div class="empty-state">
+                                <span class="empty-icon">📭</span>
+                                <p>No runs yet. Start your first automation!</p>
+                                <button class="btn btn-primary" onclick="showView('new-run')">Create New Run</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- New Run View -->
+            <div id="new-run-view" class="view">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>🚀 New Automation Run</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label for="jd-input">Job Description</label>
+                            <textarea id="jd-input" rows="10" placeholder="Paste your job description here...
+
+Example:
+Senior Full-Stack Developer
+- 5+ years in Python and JavaScript
+- React and Node.js expertise
+- PostgreSQL database experience
+- AWS cloud knowledge"></textarea>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" id="auto-confirm" checked>
+                                    Auto-confirm project ideas
+                                </label>
+                            </div>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" id="skip-linkedin">
+                                    Skip LinkedIn integration
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button class="btn btn-secondary" onclick="loadSampleJD()">Load Sample JD</button>
+                            <button class="btn btn-primary btn-lg" onclick="startRun()">
+                                🚀 Start Automation
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Progress Section (hidden initially) -->
+                <div id="progress-section" class="card" style="display: none;">
+                    <div class="card-header">
+                        <h2>⚡ Pipeline Progress</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="progress-steps">
+                            <div class="progress-step" id="step-analysis">
+                                <span class="step-icon">🔍</span>
+                                <span class="step-label">Extracting Skills</span>
+                                <span class="step-status pending">Pending</span>
+                            </div>
+                            <div class="progress-step" id="step-ideation">
+                                <span class="step-icon">💡</span>
+                                <span class="step-label">Generating Project Idea</span>
+                                <span class="step-status pending">Pending</span>
+                            </div>
+                            <div class="progress-step" id="step-github">
+                                <span class="step-icon">📦</span>
+                                <span class="step-label">Creating GitHub Repo</span>
+                                <span class="step-status pending">Pending</span>
+                            </div>
+                            <div class="progress-step" id="step-spec">
+                                <span class="step-icon">📝</span>
+                                <span class="step-label">Generating Specification</span>
+                                <span class="step-status pending">Pending</span>
+                            </div>
+                            <div class="progress-step" id="step-implement">
+                                <span class="step-icon">🤖</span>
+                                <span class="step-label">AI Implementation</span>
+                                <span class="step-status pending">Pending</span>
+                            </div>
+                            <div class="progress-step" id="step-publish">
+                                <span class="step-icon">🚀</span>
+                                <span class="step-label">Publishing</span>
+                                <span class="step-status pending">Pending</span>
+                            </div>
+                        </div>
+
+                        <div class="progress-bar-container">
+                            <div class="progress-bar" id="overall-progress" style="width: 0%"></div>
+                        </div>
+
+                        <div id="current-status" class="current-status">
+                            Ready to start...
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results Section (hidden initially) -->
+                <div id="results-section" class="card" style="display: none;">
+                    <div class="card-header">
+                        <h2>✅ Results</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="results-content"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- History View -->
+            <div id="history-view" class="view">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>📜 Run History</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="history-list" class="runs-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings View -->
+            <div id="settings-view" class="view">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>⚙️ Configuration</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="settings-section">
+                            <h3>API Keys</h3>
+                            <div class="form-group">
+                                <label for="gemini-key">Gemini API Key</label>
+                                <input type="password" id="gemini-key" placeholder="Enter your Gemini API key">
+                                <small>Get from <a href="https://makersuite.google.com/app/apikey"
+                                        target="_blank">Google AI Studio</a></small>
+                            </div>
+                            <div class="form-group">
+                                <label for="github-token">GitHub Token</label>
+                                <input type="password" id="github-token" placeholder="Enter your GitHub token">
+                                <small>Create at <a href="https://github.com/settings/tokens" target="_blank">GitHub
+                                        Settings</a></small>
+                            </div>
+                            <div class="form-group">
+                                <label for="github-username">GitHub Username</label>
+                                <input type="text" id="github-username" placeholder="Your GitHub username">
+                            </div>
+                            <div class="form-group">
+                                <label for="anthropic-key">Anthropic API Key</label>
+                                <input type="password" id="anthropic-key" placeholder="Enter your Anthropic API key">
+                                <small>Get from <a href="https://console.anthropic.com/" target="_blank">Anthropic
+                                        Console</a></small>
+                            </div>
+                        </div>
+
+                        <div class="settings-section">
+                            <h3>Preferences</h3>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" id="private-repos" checked>
+                                    Create private repositories by default
+                                </label>
+                            </div>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" id="enable-linkedin">
+                                    Enable LinkedIn integration
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+                            <button class="btn btn-secondary" onclick="testConnection()">Test Connection</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- PWA Install Banner (hidden by default) -->
+    <div id="pwa-install-banner" class="pwa-install-banner" style="display: none;">
+        <div class="pwa-banner-content">
+            <div class="pwa-banner-icon">📱</div>
+            <div class="pwa-banner-text">
+                <strong>Install JD Automation</strong>
+                <p>Install as an app for quick access</p>
+            </div>
+            <div class="pwa-banner-actions">
+                <button class="btn btn-primary btn-sm" onclick="installPWA()">Install</button>
+                <button class="btn btn-secondary btn-sm" onclick="dismissPWAPrompt()">Later</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script src="pwa-init.js"></script>
+</body>
+
+</html>
