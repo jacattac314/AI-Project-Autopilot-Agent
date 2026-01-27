@@ -7,6 +7,7 @@ import { WorkItem } from '../models/work-item';
 import { Risk, RiskCategory, calculateRiskScore, getRiskLevel } from '../models/risk';
 import { daysSince, daysUntil, formatDateHuman } from '../utils/date-utils';
 import { logger, logWorkItem } from '../utils/logger';
+import { MONITORING_DEFAULTS } from '../config/constants';
 
 export interface StalledWorkConfig {
     stalledThresholdDays: number;
@@ -36,7 +37,6 @@ export class StalledWorkAnalyzer {
         const stalledItems: StalledItem[] = [];
 
         for (const item of workItems) {
-            // Skip completed items
             if (item.status === 'done') continue;
 
             const stalledItem = this.checkIfStalled(item);
@@ -50,9 +50,6 @@ export class StalledWorkAnalyzer {
         return stalledItems;
     }
 
-    /**
-     * Check if a single work item is stalled
-     */
     private checkIfStalled(item: WorkItem): StalledItem | null {
         const daysInactive = daysSince(item.updatedAt);
 
@@ -101,8 +98,7 @@ export class StalledWorkAnalyzer {
                 };
             }
 
-            // Warning for items due soon but stalled
-            if (daysUntilDue <= 3 && daysInactive >= 2) {
+            if (daysUntilDue <= MONITORING_DEFAULTS.DEADLINE_WARNING_DAYS && daysInactive >= MONITORING_DEFAULTS.DEADLINE_INACTIVE_DAYS) {
                 return {
                     workItem: item,
                     daysSinceActivity: daysInactive,
@@ -122,9 +118,6 @@ export class StalledWorkAnalyzer {
         return stalledItems.map(item => this.stalledItemToRisk(item));
     }
 
-    /**
-     * Convert a single stalled item to a Risk
-     */
     private stalledItemToRisk(stalled: StalledItem): Risk {
         const { workItem } = stalled;
 
@@ -155,9 +148,6 @@ export class StalledWorkAnalyzer {
         };
     }
 
-    /**
-     * Assess the potential impact of this stalled work
-     */
     private assessImpact(item: WorkItem, stalled: StalledItem): string {
         const impacts: string[] = [];
 
@@ -180,9 +170,6 @@ export class StalledWorkAnalyzer {
         return impacts.length > 0 ? impacts.join('. ') : 'May delay project timeline if not addressed';
     }
 
-    /**
-     * Suggest actions to resolve the stalled state
-     */
     private suggestActions(stalled: StalledItem): string[] {
         const actions: string[] = [];
         const { workItem, category } = stalled;

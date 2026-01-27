@@ -13,6 +13,7 @@ import {
 } from '../models/artifact';
 import { daysSince, formatDateHuman, getRelativeTime } from '../utils/date-utils';
 import { logger, logArtifact } from '../utils/logger';
+import { FOLLOW_UP_MIN_SCORE } from '../config/constants';
 import fs from 'fs';
 import path from 'path';
 
@@ -34,10 +35,9 @@ export class FollowUpGenerator {
         logger.info('Generating follow-up messages...');
 
         const items = risks
-            .filter(r => r.score >= 20) // Only significant risks
+            .filter(r => r.score >= FOLLOW_UP_MIN_SCORE)
             .map(r => this.riskToFollowUpItem(r))
             .sort((a, b) => {
-                // Sort by urgency, then by days since activity
                 const urgencyOrder = { high: 0, medium: 1, low: 2 };
                 if (urgencyOrder[a.urgency] !== urgencyOrder[b.urgency]) {
                     return urgencyOrder[a.urgency] - urgencyOrder[b.urgency];
@@ -64,9 +64,6 @@ export class FollowUpGenerator {
         return artifact;
     }
 
-    /**
-     * Convert a risk to a follow-up item
-     */
     private riskToFollowUpItem(risk: Risk): FollowUpItem {
         const { workItem } = risk;
         const daysInactive = daysSince(workItem.updatedAt);
@@ -84,12 +81,8 @@ export class FollowUpGenerator {
         };
     }
 
-    /**
-     * Generate a follow-up message for a work item
-     */
     private generateMessage(item: WorkItem, risk: Risk, daysInactive: number): string {
         const assignee = item.assignee || 'team';
-        const itemType = item.type.replace('_', ' ');
 
         const templates = {
             stalled_work: [
@@ -117,24 +110,20 @@ export class FollowUpGenerator {
         return categoryTemplates[Math.floor(Math.random() * categoryTemplates.length)];
     }
 
-    /**
-     * Generate markdown content
-     */
     private generateMarkdown(items: FollowUpItem[]): string {
         const now = new Date();
         const lines: string[] = [
-            '# 📬 Follow-up Actions',
+            '# Follow-up Actions',
             '',
             `> Generated: ${formatDateHuman(now)}`,
             '',
         ];
 
         if (items.length === 0) {
-            lines.push('✅ No follow-ups needed at this time!');
+            lines.push('No follow-ups needed at this time!');
             return lines.join('\n');
         }
 
-        // Summary
         const high = items.filter(i => i.urgency === 'high').length;
         const medium = items.filter(i => i.urgency === 'medium').length;
         const low = items.filter(i => i.urgency === 'low').length;
@@ -143,12 +132,11 @@ export class FollowUpGenerator {
         lines.push('');
         lines.push(`| Urgency | Count |`);
         lines.push(`|---------|-------|`);
-        lines.push(`| 🔴 High | ${high} |`);
-        lines.push(`| 🟡 Medium | ${medium} |`);
-        lines.push(`| 🟢 Low | ${low} |`);
+        lines.push(`| High | ${high} |`);
+        lines.push(`| Medium | ${medium} |`);
+        lines.push(`| Low | ${low} |`);
         lines.push('');
 
-        // Group by urgency
         const groups: Record<string, FollowUpItem[]> = {
             high: items.filter(i => i.urgency === 'high'),
             medium: items.filter(i => i.urgency === 'medium'),
@@ -158,8 +146,7 @@ export class FollowUpGenerator {
         for (const [urgency, groupItems] of Object.entries(groups)) {
             if (groupItems.length === 0) continue;
 
-            const emoji = urgency === 'high' ? '🔴' : urgency === 'medium' ? '🟡' : '🟢';
-            lines.push(`## ${emoji} ${urgency.charAt(0).toUpperCase() + urgency.slice(1)} Priority`);
+            lines.push(`## ${urgency.charAt(0).toUpperCase() + urgency.slice(1)} Priority`);
             lines.push('');
 
             for (const item of groupItems) {
@@ -170,7 +157,7 @@ export class FollowUpGenerator {
                 lines.push(`- **Status**: ${item.workItem.status}`);
                 lines.push(`- **Days Inactive**: ${item.daysSinceActivity}`);
                 lines.push(`- **Reason**: ${item.reason}`);
-                lines.push(`- **Link**: [View →](${item.workItem.url})`);
+                lines.push(`- **Link**: [View](${item.workItem.url})`);
                 lines.push('');
                 lines.push('**Suggested Message:**');
                 lines.push('');
