@@ -221,7 +221,7 @@ export function generateSampleRisks(workItems: WorkItem[]): Risk[] {
             const daysUntilDue = Math.floor(
                 (item.dueDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
             );
-            if (daysUntilDue < 3 && item.status !== 'done') {
+            if (daysUntilDue < 3) {
                 score = Math.max(score, 70);
                 description = daysUntilDue < 0
                     ? `Overdue by ${Math.abs(daysUntilDue)} days`

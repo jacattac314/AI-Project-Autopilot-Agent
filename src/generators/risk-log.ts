@@ -12,6 +12,7 @@ import {
 } from '../models/artifact';
 import { formatDateHuman, formatDate } from '../utils/date-utils';
 import { logger, logArtifact } from '../utils/logger';
+import { ESCALATION_SCORE_DELTA, UPDATE_SCORE_DELTA } from '../config/constants';
 import fs from 'fs';
 import path from 'path';
 
@@ -37,9 +38,6 @@ export class RiskLogGenerator {
         this.loadPreviousState();
     }
 
-    /**
-     * Load previous risk state from storage
-     */
     private loadPreviousState(): void {
         const statePath = path.join(this.config.outputDir, '.risk-state.json');
 
@@ -54,9 +52,6 @@ export class RiskLogGenerator {
         }
     }
 
-    /**
-     * Save current risk state for future comparisons
-     */
     private saveState(risks: Risk[]): void {
         const statePath = path.join(this.config.outputDir, '.risk-state.json');
 
@@ -93,11 +88,9 @@ export class RiskLogGenerator {
 
         const entries = risks.map(r => this.riskToEntry(r));
 
-        // Identify resolved risks
         const resolvedEntries = this.getResolvedEntries();
         entries.push(...resolvedEntries);
 
-        // Sort: new/escalated first, then by score
         entries.sort((a, b) => {
             const actionOrder = { escalated: 0, new: 1, updated: 2, resolved: 3 };
             if (actionOrder[a.action] !== actionOrder[b.action]) {
@@ -123,15 +116,11 @@ export class RiskLogGenerator {
             risks,
         };
 
-        // Save state for future comparisons
         this.saveState(risks);
 
         return artifact;
     }
 
-    /**
-     * Convert a risk to a log entry
-     */
     private riskToEntry(risk: Risk): RiskLogEntry {
         const previous = this.previousState[risk.id];
 
@@ -143,10 +132,10 @@ export class RiskLogGenerator {
             previousScore = previous.score;
             const scoreDiff = risk.score - previous.score;
 
-            if (scoreDiff >= 15) {
+            if (scoreDiff >= ESCALATION_SCORE_DELTA) {
                 action = 'escalated';
                 notes = `Risk escalated: score increased from ${previous.score} to ${risk.score} (+${scoreDiff})`;
-            } else if (Math.abs(scoreDiff) >= 5) {
+            } else if (Math.abs(scoreDiff) >= UPDATE_SCORE_DELTA) {
                 action = 'updated';
                 notes = scoreDiff > 0
                     ? `Score increased from ${previous.score} to ${risk.score}`
@@ -161,21 +150,10 @@ export class RiskLogGenerator {
         return { risk, action, previousScore, notes };
     }
 
-    /**
-     * Get entries for resolved risks
-     */
     private getResolvedEntries(): RiskLogEntry[] {
-        const entries: RiskLogEntry[] = [];
-
-        // This would require tracking which risks are no longer present
-        // For now, we just return empty - full implementation would compare with previous run
-
-        return entries;
+        return [];
     }
 
-    /**
-     * Calculate summary statistics
-     */
     private calculateSummary(risks: Risk[], entries: RiskLogEntry[]): RiskLogArtifact['summary'] {
         return {
             totalRisks: risks.length,
@@ -186,76 +164,67 @@ export class RiskLogGenerator {
         };
     }
 
-    /**
-     * Generate markdown content
-     */
     private generateMarkdown(entries: RiskLogEntry[], summary: RiskLogArtifact['summary']): string {
         const now = new Date();
         const lines: string[] = [
-            '# 📊 Risk Log Update',
+            '# Risk Log Update',
             '',
             `> Generated: ${formatDateHuman(now)}`,
             '',
         ];
 
-        // Executive Summary
         lines.push('## Executive Summary');
         lines.push('');
         lines.push(`| Metric | Value |`);
         lines.push(`|--------|-------|`);
         lines.push(`| Total Active Risks | ${summary.totalRisks} |`);
-        lines.push(`| 🔴 Critical | ${summary.criticalCount} |`);
-        lines.push(`| 🟠 High | ${summary.highCount} |`);
-        lines.push(`| 🆕 New This Period | ${summary.newThisPeriod} |`);
-        lines.push(`| ✅ Resolved This Period | ${summary.resolvedThisPeriod} |`);
+        lines.push(`| Critical | ${summary.criticalCount} |`);
+        lines.push(`| High | ${summary.highCount} |`);
+        lines.push(`| New This Period | ${summary.newThisPeriod} |`);
+        lines.push(`| Resolved This Period | ${summary.resolvedThisPeriod} |`);
         lines.push('');
 
         if (entries.length === 0) {
-            lines.push('✅ No risks to report!');
+            lines.push('No risks to report!');
             return lines.join('\n');
         }
 
-        // Escalated & Critical Risks
         const escalated = entries.filter(e => e.action === 'escalated' || e.risk.level === 'critical');
         if (escalated.length > 0) {
-            lines.push('## ⚠️ Requires Immediate Attention');
+            lines.push('## Requires Immediate Attention');
             lines.push('');
             for (const entry of escalated) {
                 this.appendRiskEntry(lines, entry);
             }
         }
 
-        // New Risks
         const newRisks = entries.filter(e => e.action === 'new' && e.risk.level !== 'critical');
         if (newRisks.length > 0) {
-            lines.push('## 🆕 New Risks Identified');
+            lines.push('## New Risks Identified');
             lines.push('');
             for (const entry of newRisks) {
                 this.appendRiskEntry(lines, entry);
             }
         }
 
-        // Updated Risks
         const updated = entries.filter(e => e.action === 'updated' && !escalated.includes(e));
         if (updated.length > 0) {
-            lines.push('## 📝 Updated Risks');
+            lines.push('## Updated Risks');
             lines.push('');
             lines.push('| Item | Level | Score | Change | Category |');
             lines.push('|------|-------|-------|--------|----------|');
             for (const entry of updated) {
                 const change = entry.previousScore
-                    ? (entry.risk.score > entry.previousScore ? `↑ +${entry.risk.score - entry.previousScore}` : `↓ ${entry.risk.score - entry.previousScore}`)
+                    ? (entry.risk.score > entry.previousScore ? `+${entry.risk.score - entry.previousScore}` : `${entry.risk.score - entry.previousScore}`)
                     : 'New';
-                const levelEmoji = { critical: '🔴', high: '🟠', medium: '🟡', low: '🟢' }[entry.risk.level];
-                lines.push(`| ${entry.risk.title} | ${levelEmoji} ${entry.risk.level} | ${entry.risk.score} | ${change} | ${getCategoryLabel(entry.risk.category)} |`);
+                lines.push(`| ${entry.risk.title} | ${entry.risk.level} | ${entry.risk.score} | ${change} | ${getCategoryLabel(entry.risk.category)} |`);
             }
             lines.push('');
         }
 
-        // Resolved Risks
         const resolved = entries.filter(e => e.action === 'resolved');
         if (resolved.length > 0) {
-            lines.push('## ✅ Resolved Risks');
+            lines.push('## Resolved Risks');
             lines.push('');
             for (const entry of resolved) {
                 lines.push(`- ~~${entry.risk.title}~~ (was ${entry.risk.level})`);
@@ -263,7 +232,6 @@ export class RiskLogGenerator {
             lines.push('');
         }
 
-        // Full Risk Table
         lines.push('## Full Risk Register');
         lines.push('');
         lines.push('| # | Item | Level | Score | Category | Owner | Actions |');
@@ -272,30 +240,25 @@ export class RiskLogGenerator {
         let index = 1;
         for (const entry of entries.filter(e => e.action !== 'resolved')) {
             const r = entry.risk;
-            const levelEmoji = { critical: '🔴', high: '🟠', medium: '🟡', low: '🟢' }[r.level];
             const owner = r.workItem.assignee || '_Unassigned_';
             const topAction = r.suggestedActions[0] || '-';
-            lines.push(`| ${index++} | [${r.title}](${r.workItem.url}) | ${levelEmoji} | ${r.score} | ${getCategoryLabel(r.category)} | ${owner} | ${topAction} |`);
+            lines.push(`| ${index++} | [${r.title}](${r.workItem.url}) | ${r.level} | ${r.score} | ${getCategoryLabel(r.category)} | ${owner} | ${topAction} |`);
         }
         lines.push('');
 
         return lines.join('\n');
     }
 
-    /**
-     * Append a detailed risk entry to the lines
-     */
     private appendRiskEntry(lines: string[], entry: RiskLogEntry): void {
         const r = entry.risk;
-        const levelEmoji = { critical: '🔴', high: '🟠', medium: '🟡', low: '🟢' }[r.level];
 
-        lines.push(`### ${levelEmoji} ${r.title}`);
+        lines.push(`### ${r.title}`);
         lines.push('');
         lines.push(`- **Level**: ${r.level.toUpperCase()} (Score: ${r.score})`);
         lines.push(`- **Category**: ${getCategoryLabel(r.category)}`);
         lines.push(`- **Owner**: ${r.workItem.assignee || '_Unassigned_'}`);
         lines.push(`- **Impact**: ${r.impact}`);
-        lines.push(`- **Link**: [View →](${r.workItem.url})`);
+        lines.push(`- **Link**: [View](${r.workItem.url})`);
 
         if (entry.notes) {
             lines.push(`- **Note**: ${entry.notes}`);

@@ -4,9 +4,17 @@
  */
 
 import { WorkItem } from '../models/work-item';
-import { Risk, RiskLevel, RiskCategory, calculateRiskScore, getRiskLevel, getCategoryLabel } from '../models/risk';
-import { daysUntil, daysSince, formatDateHuman } from '../utils/date-utils';
+import { Risk, RiskLevel, RiskCategory, getRiskLevel, getCategoryLabel } from '../models/risk';
+import { daysUntil, daysSince } from '../utils/date-utils';
 import { logger, logRisk } from '../utils/logger';
+import {
+    DEFAULT_RISK_WEIGHTS,
+    MONITORING_DEFAULTS,
+    RISK_THRESHOLDS,
+    DEADLINE_THRESHOLDS,
+    INACTIVITY_SCORING,
+    RISK_SCORING,
+} from '../config/constants';
 
 export interface RiskScorerConfig {
     stalledThresholdDays: number;
@@ -29,11 +37,11 @@ export class RiskScorer {
 
     constructor(config?: Partial<RiskScorerConfig>) {
         this.config = {
-            stalledThresholdDays: config?.stalledThresholdDays || 3,
-            weightDeadline: config?.weightDeadline || 1.5,
-            weightBlockers: config?.weightBlockers || 1.3,
-            weightInactivity: config?.weightInactivity || 1.0,
-            weightPriority: config?.weightPriority || 1.2,
+            stalledThresholdDays: config?.stalledThresholdDays || MONITORING_DEFAULTS.STALLED_THRESHOLD_DAYS,
+            weightDeadline: config?.weightDeadline || DEFAULT_RISK_WEIGHTS.deadline,
+            weightBlockers: config?.weightBlockers || DEFAULT_RISK_WEIGHTS.blockers,
+            weightInactivity: config?.weightInactivity || DEFAULT_RISK_WEIGHTS.inactivity,
+            weightPriority: config?.weightPriority || DEFAULT_RISK_WEIGHTS.priority,
         };
     }
 
@@ -46,7 +54,6 @@ export class RiskScorer {
         const risks: Risk[] = [];
 
         for (const item of workItems) {
-            // Skip completed items
             if (item.status === 'done') continue;
 
             const risk = this.scoreWorkItem(item);
@@ -59,7 +66,6 @@ export class RiskScorer {
             }
         }
 
-        // Sort by score descending
         risks.sort((a, b) => b.score - a.score);
 
         logger.info(`Identified ${risks.length} work items with delivery risk`);
@@ -74,29 +80,28 @@ export class RiskScorer {
         const daysUntilDue = item.dueDate ? daysUntil(item.dueDate) : Infinity;
         const blockerCount = (item.blockedBy?.length || 0) + (item.status === 'blocked' ? 1 : 0);
 
-        // Calculate weighted score
         let score = 0;
 
         // Inactivity score
         if (daysInactive > this.config.stalledThresholdDays) {
-            score += Math.min(daysInactive * 3, 25) * this.config.weightInactivity;
+            score += Math.min(daysInactive * INACTIVITY_SCORING.POINTS_PER_DAY, INACTIVITY_SCORING.MAX_POINTS) * this.config.weightInactivity;
         }
 
         // Deadline score
         if (daysUntilDue !== Infinity) {
-            if (daysUntilDue < 0) {
-                score += 40 * this.config.weightDeadline; // Overdue
-            } else if (daysUntilDue < 3) {
+            if (daysUntilDue < DEADLINE_THRESHOLDS.OVERDUE) {
+                score += RISK_SCORING.MAX_DEADLINE_POINTS * this.config.weightDeadline;
+            } else if (daysUntilDue < DEADLINE_THRESHOLDS.URGENT) {
                 score += 30 * this.config.weightDeadline;
-            } else if (daysUntilDue < 7) {
+            } else if (daysUntilDue < DEADLINE_THRESHOLDS.APPROACHING) {
                 score += 20 * this.config.weightDeadline;
-            } else if (daysUntilDue < 14) {
+            } else if (daysUntilDue < DEADLINE_THRESHOLDS.UPCOMING) {
                 score += 10 * this.config.weightDeadline;
             }
         }
 
         // Blocker score
-        score += Math.min(blockerCount * 10, 20) * this.config.weightBlockers;
+        score += Math.min(blockerCount * RISK_SCORING.POINTS_PER_BLOCKER, RISK_SCORING.MAX_BLOCKER_POINTS) * this.config.weightBlockers;
 
         // Priority multiplier
         const priorityMultipliers: Record<string, number> = {
@@ -108,13 +113,10 @@ export class RiskScorer {
         const priorityMultiplier = priorityMultipliers[item.priority || 'medium'] || 1.0;
         score *= priorityMultiplier * this.config.weightPriority;
 
-        // Normalize to 0-100
         score = Math.min(Math.round(score), 100);
 
-        // Determine category
         const category = this.determineCategory(item, daysInactive, daysUntilDue, blockerCount);
 
-        // Build risk object
         return {
             id: `risk-${item.id}`,
             workItemId: item.id,
@@ -131,28 +133,21 @@ export class RiskScorer {
         };
     }
 
-    /**
-     * Determine the primary risk category
-     */
     private determineCategory(
         item: WorkItem,
         daysInactive: number,
         daysUntilDue: number,
         blockerCount: number
     ): RiskCategory {
-        // Prioritize by severity
-        if (daysUntilDue < 0) return 'deadline_risk';
+        if (daysUntilDue < DEADLINE_THRESHOLDS.OVERDUE) return 'deadline_risk';
         if (blockerCount > 0 || item.status === 'blocked') return 'blocked_item';
         if (item.type === 'pull_request' && item.status === 'in_review') return 'review_bottleneck';
-        if (daysInactive > 3) return 'stalled_work';
-        if (daysUntilDue < 7 && item.status === 'todo') return 'deadline_risk';
+        if (daysInactive > this.config.stalledThresholdDays) return 'stalled_work';
+        if (daysUntilDue < DEADLINE_THRESHOLDS.APPROACHING && item.status === 'todo') return 'deadline_risk';
 
         return 'stalled_work';
     }
 
-    /**
-     * Build a human-readable risk description
-     */
     private buildDescription(item: WorkItem, daysInactive: number, daysUntilDue: number): string {
         const parts: string[] = [];
 
@@ -165,7 +160,7 @@ export class RiskScorer {
         if (daysUntilDue !== Infinity) {
             if (daysUntilDue < 0) {
                 parts.push(`OVERDUE by ${Math.abs(daysUntilDue)} days`);
-            } else if (daysUntilDue <= 7) {
+            } else if (daysUntilDue <= DEADLINE_THRESHOLDS.APPROACHING) {
                 parts.push(`Due in ${daysUntilDue} days`);
             }
         }
@@ -177,40 +172,32 @@ export class RiskScorer {
         if (item.assignee) {
             parts.push(`Assignee: ${item.assignee}`);
         } else {
-            parts.push('⚠️ No assignee');
+            parts.push('No assignee');
         }
 
         return parts.join(' | ');
     }
 
-    /**
-     * Assess the potential impact of the risk
-     */
     private assessImpact(item: WorkItem, score: number): string {
-        if (score >= 75) {
+        if (score >= RISK_THRESHOLDS.CRITICAL) {
             return 'CRITICAL: Immediate attention required. High likelihood of delivery delay or failure.';
         }
-        if (score >= 50) {
+        if (score >= RISK_THRESHOLDS.HIGH) {
             return 'HIGH: Significant risk to timeline. Should be prioritized this sprint.';
         }
-        if (score >= 25) {
+        if (score >= RISK_THRESHOLDS.MEDIUM) {
             return 'MEDIUM: Potential delay if not addressed. Monitor closely.';
         }
         return 'LOW: Minor risk, but should be tracked.';
     }
 
-    /**
-     * Suggest mitigations based on context
-     */
     private suggestMitigations(item: WorkItem, category: RiskCategory, score: number): string[] {
         const actions: string[] = [];
 
-        // Universal actions for high scores
-        if (score >= 50) {
+        if (score >= RISK_THRESHOLDS.HIGH) {
             actions.push('Escalate to team lead or PM');
         }
 
-        // Category-specific actions
         switch (category) {
             case 'deadline_risk':
                 actions.push('Prioritize immediately');
@@ -240,7 +227,6 @@ export class RiskScorer {
                 actions.push('Review and update status');
         }
 
-        // Assignee-specific
         if (!item.assignee) {
             actions.unshift('Assign an owner');
         }

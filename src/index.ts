@@ -1,11 +1,11 @@
 /**
  * AI Project Autopilot Agent
- * 
+ *
  * Main entry point - orchestrates data fetching, analysis, and artifact generation
  */
 
 import cron from 'node-cron';
-import { loadConfig, Config, validateConfig } from './config';
+import { loadConfig, Config, validateConfig, isSourceConfigured } from './config';
 import { NotionClient } from './clients/notion';
 import { JiraClient } from './clients/jira';
 import { GitHubClient } from './clients/github';
@@ -17,6 +17,8 @@ import { RiskLogGenerator } from './generators/risk-log';
 import { SprintSummaryGenerator } from './generators/sprint-summary';
 import { logger } from './utils/logger';
 import { generateSampleWorkItems, generateSampleRisks, isDemoMode } from './utils/demo-data';
+import { ConfigurationError, ClientError } from './models/errors';
+import { SPRINT_DEFAULTS } from './config/constants';
 
 class ProjectAutopilot {
     private config: Config;
@@ -63,97 +65,100 @@ class ProjectAutopilot {
 
         this.sprintSummaryGenerator = new SprintSummaryGenerator({
             outputDir: this.config.output.directory,
-            sprintLengthDays: 14, // Default 2-week sprints
+            sprintLengthDays: SPRINT_DEFAULTS.LENGTH_DAYS,
         });
     }
 
     /**
-     * Initialize API clients based on available configuration
+     * Initialize API clients based on available configuration.
+     * Distinguishes between "not configured" (skip) and "configured but broken" (error).
      */
     private initializeClients(): void {
-        try {
-            this.notionClient = new NotionClient({
-                apiKey: this.config.notion.apiKey,
-                databaseId: this.config.notion.databaseId,
-            });
-            logger.info('Notion client initialized');
-        } catch (error) {
-            logger.warn('Notion client not configured - skipping');
+        if (isSourceConfigured(this.config, 'notion')) {
+            try {
+                this.notionClient = new NotionClient({
+                    apiKey: this.config.notion.apiKey,
+                    databaseId: this.config.notion.databaseId,
+                });
+                logger.info('Notion client initialized');
+            } catch (error) {
+                throw new ClientError('Failed to initialize Notion client', 'notion', error);
+            }
+        } else {
+            logger.debug('Notion not configured - skipping');
         }
 
-        try {
-            this.jiraClient = new JiraClient({
-                host: this.config.jira.host,
-                email: this.config.jira.email,
-                apiToken: this.config.jira.apiToken,
-                projectKey: this.config.jira.projectKey,
-            });
-            logger.info('Jira client initialized');
-        } catch (error) {
-            logger.warn('Jira client not configured - skipping');
+        if (isSourceConfigured(this.config, 'jira')) {
+            try {
+                this.jiraClient = new JiraClient({
+                    host: this.config.jira.host,
+                    email: this.config.jira.email,
+                    apiToken: this.config.jira.apiToken,
+                    projectKey: this.config.jira.projectKey,
+                });
+                logger.info('Jira client initialized');
+            } catch (error) {
+                throw new ClientError('Failed to initialize Jira client', 'jira', error);
+            }
+        } else {
+            logger.debug('Jira not configured - skipping');
         }
 
-        try {
-            this.githubClient = new GitHubClient({
-                token: this.config.github.token,
-                owner: this.config.github.owner,
-                repo: this.config.github.repo,
-            });
-            logger.info('GitHub client initialized');
-        } catch (error) {
-            logger.warn('GitHub client not configured - skipping');
+        if (isSourceConfigured(this.config, 'github')) {
+            try {
+                this.githubClient = new GitHubClient({
+                    token: this.config.github.token,
+                    owner: this.config.github.owner,
+                    repo: this.config.github.repo,
+                });
+                logger.info('GitHub client initialized');
+            } catch (error) {
+                throw new ClientError('Failed to initialize GitHub client', 'github', error);
+            }
+        } else {
+            logger.debug('GitHub not configured - skipping');
         }
     }
 
     /**
-     * Fetch work items from all configured sources
+     * Fetch work items from all configured sources using Promise.allSettled
+     * for partial failure resilience.
      */
     async fetchAllWorkItems(): Promise<WorkItem[]> {
         logger.info('Fetching work items from all sources...');
 
         const allItems: WorkItem[] = [];
-        const fetchPromises: Promise<void>[] = [];
+
+        interface FetchTask {
+            name: string;
+            promise: Promise<WorkItem[]>;
+        }
+
+        const tasks: FetchTask[] = [];
 
         if (this.notionClient) {
-            fetchPromises.push(
-                this.notionClient.fetchWorkItems()
-                    .then(items => {
-                        allItems.push(...items);
-                        logger.info(`Fetched ${items.length} items from Notion`);
-                    })
-                    .catch(error => {
-                        logger.error('Failed to fetch from Notion:', error);
-                    })
-            );
+            tasks.push({ name: 'Notion', promise: this.notionClient.fetchWorkItems() });
         }
-
         if (this.jiraClient) {
-            fetchPromises.push(
-                this.jiraClient.fetchWorkItems()
-                    .then(items => {
-                        allItems.push(...items);
-                        logger.info(`Fetched ${items.length} items from Jira`);
-                    })
-                    .catch(error => {
-                        logger.error('Failed to fetch from Jira:', error);
-                    })
-            );
+            tasks.push({ name: 'Jira', promise: this.jiraClient.fetchWorkItems() });
         }
-
         if (this.githubClient) {
-            fetchPromises.push(
-                this.githubClient.fetchWorkItems()
-                    .then(items => {
-                        allItems.push(...items);
-                        logger.info(`Fetched ${items.length} items from GitHub`);
-                    })
-                    .catch(error => {
-                        logger.error('Failed to fetch from GitHub:', error);
-                    })
-            );
+            tasks.push({ name: 'GitHub', promise: this.githubClient.fetchWorkItems() });
         }
 
-        await Promise.all(fetchPromises);
+        const results = await Promise.allSettled(tasks.map(t => t.promise));
+
+        for (let i = 0; i < results.length; i++) {
+            const result = results[i];
+            const task = tasks[i];
+
+            if (result.status === 'fulfilled') {
+                allItems.push(...result.value);
+                logger.info(`Fetched ${result.value.length} items from ${task.name}`);
+            } else {
+                logger.error(`Failed to fetch from ${task.name}: ${result.reason}`);
+            }
+        }
 
         logger.info(`Total work items fetched: ${allItems.length}`);
         return allItems;
@@ -164,7 +169,7 @@ class ProjectAutopilot {
      */
     async run(): Promise<void> {
         logger.info('='.repeat(60));
-        logger.info('🚀 Starting Project Autopilot Analysis');
+        logger.info('Starting Project Autopilot Analysis');
         logger.info('='.repeat(60));
 
         try {
@@ -172,7 +177,7 @@ class ProjectAutopilot {
             let workItems: WorkItem[];
 
             if (isDemoMode()) {
-                logger.info('📋 Running in DEMO MODE with sample data');
+                logger.info('Running in DEMO MODE with sample data');
                 logger.info('   (Configure API credentials in .env for real data)');
                 workItems = generateSampleWorkItems();
                 logger.info(`Generated ${workItems.length} sample work items`);
@@ -201,23 +206,20 @@ class ProjectAutopilot {
             // Step 4: Generate artifacts
             logger.info('Generating artifacts...');
 
-            // Follow-ups
             const followUpArtifact = this.followUpGenerator.generate(risks);
             await this.followUpGenerator.save(followUpArtifact);
 
-            // Risk log
             const riskLogArtifact = this.riskLogGenerator.generate(risks);
             await this.riskLogGenerator.save(riskLogArtifact);
 
-            // Sprint summary
             const sprintSummaryArtifact = this.sprintSummaryGenerator.generate(workItems, risks);
             await this.sprintSummaryGenerator.save(sprintSummaryArtifact);
 
             logger.info('='.repeat(60));
-            logger.info('✅ Analysis complete! Artifacts generated:');
-            logger.info(`   📬 ${followUpArtifact.filepath}`);
-            logger.info(`   📊 ${riskLogArtifact.filepath}`);
-            logger.info(`   📈 ${sprintSummaryArtifact.filepath}`);
+            logger.info('Analysis complete! Artifacts generated:');
+            logger.info(`   ${followUpArtifact.filepath}`);
+            logger.info(`   ${riskLogArtifact.filepath}`);
+            logger.info(`   ${sprintSummaryArtifact.filepath}`);
             logger.info('='.repeat(60));
 
         } catch (error) {
@@ -234,17 +236,17 @@ class ProjectAutopilot {
 
         if (this.notionClient) {
             const notionOk = await this.notionClient.testConnection();
-            logger.info(`Notion: ${notionOk ? '✅ Connected' : '❌ Failed'}`);
+            logger.info(`Notion: ${notionOk ? 'Connected' : 'Failed'}`);
         }
 
         if (this.jiraClient) {
             const jiraOk = await this.jiraClient.testConnection();
-            logger.info(`Jira: ${jiraOk ? '✅ Connected' : '❌ Failed'}`);
+            logger.info(`Jira: ${jiraOk ? 'Connected' : 'Failed'}`);
         }
 
         if (this.githubClient) {
             const githubOk = await this.githubClient.testConnection();
-            logger.info(`GitHub: ${githubOk ? '✅ Connected' : '❌ Failed'}`);
+            logger.info(`GitHub: ${githubOk ? 'Connected' : 'Failed'}`);
         }
     }
 
@@ -254,12 +256,10 @@ class ProjectAutopilot {
     startScheduled(): void {
         logger.info(`Starting scheduled monitoring: ${this.config.monitoring.cronSchedule}`);
 
-        // Run immediately on start
         this.run().catch(error => {
             logger.error('Initial run failed:', error);
         });
 
-        // Schedule recurring runs
         cron.schedule(this.config.monitoring.cronSchedule, () => {
             logger.info('Scheduled run triggered');
             this.run().catch(error => {
@@ -306,7 +306,7 @@ Commands:
 
 Configuration:
   Copy .env.example to .env and configure your API credentials.
-      `);
+    `);
     }
 }
 
